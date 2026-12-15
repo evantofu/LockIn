@@ -30,12 +30,11 @@ export default function AuthForms() {
     e.preventDefault()
     setIsLoading(true)
     try {
-      const userCredential = await signInWithEmailAndPassword (
+      await signInWithEmailAndPassword(
         auth,
         loginEmail,
         loginPassword
       )
-      console.log("Logged in user:", userCredential.user)
       router.push("/")
 
     } catch (error) {
@@ -68,7 +67,6 @@ export default function AuthForms() {
       await setDoc(doc(db, "users", user.uid), {
         name: signupName,
         email: signupEmail,
-        password: signupPassword,
         sessions: [],
       })
 

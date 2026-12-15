@@ -24,9 +24,12 @@ export default function SetupProcess() {
     setSetupStep("workOn")
   }
 
+  const [startedAt, setStartedAt] = useState("")
+  const [error, setError] = useState("")
+
   const handleWorkOnSet = async (task: string) => {
     setWorkOnTask(task)
-    setSetupStep("dashboard")
+    setError("")
     const db = getFirestore()
     const user = auth.currentUser;
     if(user) {
@@ -46,12 +49,13 @@ export default function SetupProcess() {
           sessions: arrayUnion(session),
         });
 
-        console.log("session added successfully")
-      } catch (error) {
-        console.error("Error adding session:", error);
+        setStartedAt(session.timestamp)
+        setSetupStep("dashboard")
+      } catch {
+        setError("Could not save this session. Try again.")
       }
     } else {
-      console.error("User is not authenticated")
+      setError("Sign in before starting a session.")
     }
   }
 
@@ -71,10 +75,11 @@ export default function SetupProcess() {
 
           {setupStep === "timer" && capturedImage && <TimerDialog onTimerSet={handleTimerSet} />}
 
+          {error && <p role="alert">{error}</p>}
           {setupStep === "workOn" && capturedImage && <WorkOnDialog onWorkOnSet={handleWorkOnSet} />}
 
           {setupStep === "dashboard" && capturedImage && (
-            <Dashboard profileImage={capturedImage} duration={timerDuration} task={workOnTask} />
+            <Dashboard startedAt={startedAt} profileImage={capturedImage} duration={timerDuration} task={workOnTask} />
           )}
         </div>
       </section>

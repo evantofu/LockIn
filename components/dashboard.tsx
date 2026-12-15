@@ -14,25 +14,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { onAuthStateChanged } from "firebase/auth";
-import { auth } from '../firebase'
-import { getFirestore, doc, getDocs, updateDoc, arrayUnion, onSnapshot, getDoc, collection, query, orderBy, limit } from "firebase/firestore"
+import { activitiesFor, useSessions } from "@/lib/use-sessions"
 
 interface DashboardProps {
   profileImage: string
   duration: number
   task: string
+  startedAt: string
 }
 
-export default function Dashboard({ profileImage, duration, task }: DashboardProps) {
+export default function Dashboard({ profileImage, duration, task, startedAt }: DashboardProps) {
   const router = useRouter()
-  const [timeLeft, setTimeLeft] = useState(duration * 60) // Convert minutes to seconds
-  const [activities, setActivities] = useState<string[]>([])
+  const [timeLeft, setTimeLeft] = useState(duration * 60)
+  const { sessions, status } = useSessions()
+  const activities = activitiesFor(sessions.find(s => s.timestamp === startedAt))
   const [sessionEnded, setSessionEnded] = useState(false)
   const [showEndDialog, setShowEndDialog] = useState(false)
-
-  const db = getFirestore(); 
-  const user = auth.currentUser;
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -50,79 +47,6 @@ export default function Dashboard({ profileImage, duration, task }: DashboardPro
     return () => clearInterval(timer)
   }, [])
 
-  useEffect(() => {
-    let unsubscribeSession: (() => void) | null = null;
-    let unsubscribeAuth: (() => void) | null = null;
-  
-    const fetchAndListen = async () => {
-      unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
-        if (!user) {
-          console.error("No user logged in.");
-          return;
-        }
-  
-        try {
-          console.log("User logged in:", user.uid);
-  
-          const db = getFirestore();
-          const userDocRef = doc(db, "users", user.uid);
-          
-          // First, get the user document to check if it exists
-          const userDocSnap = await getDoc(userDocRef);
-          
-          if (!userDocSnap.exists()) {
-            console.error("No user document found.");
-            return;
-          }
-          
-          // Get sessions collection reference instead of trying to access it from user document
-          const sessionsCollectionRef = collection(db, "users", user.uid, "sessions");
-          const sessionsQuery = query(sessionsCollectionRef, orderBy("createdAt", "desc"), limit(1));
-          const sessionsSnapshot = await getDocs(sessionsQuery);
-          
-          if (sessionsSnapshot.empty) {
-            console.error("No sessions found for user.");
-            return;
-          }
-          
-          // Get the most recent session document
-          const sessionDoc = sessionsSnapshot.docs[0];
-          const sessionId = sessionDoc.id;
-          
-          // Now set up the listener on this specific session
-          const sessionRef = doc(db, "users", user.uid, "sessions", sessionId);
-          
-          unsubscribeSession = onSnapshot(sessionRef, (sessionSnap) => {
-            if (!sessionSnap.exists()) {
-              console.error("Session document does not exist.");
-              return;
-            }
-  
-            const sessionData = sessionSnap.data();
-            if (sessionData?.notes) {
-              const newActivities: string[] = [];
-              for (let i = 0; i < sessionData.notes.length; i += 2) {
-                const timestamp = sessionData.notes[i];
-                const description = sessionData.notes[i + 1];
-                newActivities.push(`[${timestamp}] ${description}`);
-              }
-              setActivities(newActivities.reverse());
-            }
-          });
-        } catch (error) {
-          console.error("Error setting up session listener:", error);
-        }
-      });
-    };
-  
-    fetchAndListen();
-  
-    return () => {
-      if (unsubscribeAuth) unsubscribeAuth();
-      if (unsubscribeSession) unsubscribeSession();
-    };
-  }, []);
-  
   const formatTime = (seconds: number) => {
     const hours = Math.floor(seconds / 3600)
     const minutes = Math.floor((seconds % 3600) / 60)
@@ -135,7 +59,6 @@ export default function Dashboard({ profileImage, duration, task }: DashboardPro
   const progressPercentage = ((duration * 60 - timeLeft) / (duration * 60)) * 100
 
   const downloadActivities = () => {
-    // Create session summary
     const date = new Date().toLocaleDateString()
     const startTime = new Date(Date.now() - duration * 60 * 1000).toLocaleTimeString()
     const endTime = new Date().toLocaleTimeString()
@@ -150,10 +73,9 @@ export default function Dashboard({ profileImage, duration, task }: DashboardPro
       "",
       "ACTIVITY LOG:",
       "-------------",
-      ...activities.reverse(),
+      ...activities.slice().reverse(),
     ].join("\n")
 
-    // Create and download the file
     const blob = new Blob([sessionSummary], { type: "text/plain" })
     const url = URL.createObjectURL(blob)
     const link = document.createElement("a")
@@ -219,6 +141,7 @@ export default function Dashboard({ profileImage, duration, task }: DashboardPro
           </CardHeader>
           <CardContent>
             <ul className="space-y-2">
+              {status && <li>{status}</li>}
               {activities.map((activity, index) => (
                 <li key={index} className="text-sm text-gray-300">
                   {activity}
