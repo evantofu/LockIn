@@ -9,15 +9,23 @@ import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 
 interface WorkOnDialogProps {
-  onWorkOnSet: (task: string) => void
+  onWorkOnSet: (task: string) => Promise<void>
 }
 
 export default function WorkOnDialog({ onWorkOnSet }: WorkOnDialogProps) {
   const [task, setTask] = useState("")
 
+  const [saving, setSaving] = useState(false)
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    onWorkOnSet(task)
+    if (saving) return
+    setSaving(true)
+    try {
+      await onWorkOnSet(task)
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -38,7 +46,7 @@ export default function WorkOnDialog({ onWorkOnSet }: WorkOnDialogProps) {
               required
             />
           </div>
-          <Button type="submit" className="w-full bg-red-600 hover:bg-red-700">
+          <Button disabled={saving} type="submit" className="w-full bg-red-600 hover:bg-red-700">
             Start Session
           </Button>
         </form>
